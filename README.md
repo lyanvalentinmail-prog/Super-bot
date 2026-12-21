@@ -78,7 +78,9 @@ Una vez vinculado, el bot se reconecta solo.
 - Por defecto **solo TUS mensajes** disparan el puente (`ownerOnly`). Cámbialo con `.puente todos` si quieres que cualquiera en el origen lo use.
 - Los links repetidos en 2 minutos no se reenvían dos veces.
 - Tamaño máximo: **60 MB** por defecto (`.maxmb 80` para cambiarlo).
-- Caption por defecto: `🎬 *{title}*` + `{url}`. Los placeholders `{title}`, `{url}`, `{platform}` se reemplazan solos.
+- Caption por defecto: `🎬 *{title}*` + `Este video te lo mando desde {platform} - bot` + `{url}`. Los placeholders `{title}`, `{url}`, `{platform}` se reemplazan solos.
+  - Así, un link de TikTok llega como: *"Este video te lo mando desde TikTok - bot"* (con Instagram diría "desde Instagram - bot", etc.).
+  - Puedes cambiarlo cuando quieras: `.setcaption <texto|off>` o desde el panel (Personalizar/GRUPOS → Caption).
 
 ### Ejemplo real
 

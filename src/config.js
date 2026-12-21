@@ -24,7 +24,7 @@ const DEFAULTS = {
     destination: null,      // JID del chat DESTINO (donde caen los videos)
     destinationName: '',
     media: 'video',         // video | audio | documento | ambos
-    caption: '🎬 *{title}*\n🔗 {url}',  // 'off' = sin caption
+    caption: '🎬 *{title}*\nEste video te lo mando desde {platform} - bot\n🔗 {url}',  // 'off' = sin caption
     ownerOnly: true         // true = solo tus mensajes disparan el puente
   },
   groups: {}                // ajustes por grupo: { welcome, antilink, customWelcome }
