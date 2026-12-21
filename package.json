@@ -1,0 +1,36 @@
+{
+  "name": "super-bot",
+  "version": "1.0.0",
+  "description": "Super Bot — Bot de WhatsApp para Termux con Baileys: puente de reenvío de links (videos sin marca de agua de TikTok, Instagram, YouTube, Pinterest...), descargas, stickers, grupos y panel de control de terminal estilo DenjiBot.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "bot": "node src/bot.js",
+    "qr": "node src/bot.js --method qr",
+    "code": "node src/bot.js --method code",
+    "ytauth": "node src/scripts/yt-auth.js",
+    "reset": "node src/scripts/reset.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "baileys",
+    "termux",
+    "tiktok",
+    "descargas",
+    "denji"
+  ],
+  "author": "lyanvalentinmail-prog",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.9",
+    "chalk": "^4.1.2",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

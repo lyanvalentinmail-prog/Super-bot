@@ -1,0 +1,22 @@
+# Dependencias
+node_modules/
+
+# Sesiones de WhatsApp (¡NO subir a GitHub!)
+sessions/
+!sessions/.gitkeep
+
+# Archivos temporales de descarga
+tmp/
+!tmp/.gitkeep
+
+# Datos y ajustes locales
+data/*.json
+!data/.gitkeep
+# Credenciales de YouTube (NUNCA subir)
+data/youtube-credentials.json
+data/youtube-token.json
+
+# Logs y SO
+*.log
+.DS_Store
+Thumbs.db
