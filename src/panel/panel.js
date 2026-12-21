@@ -11,6 +11,7 @@ const { loadSettings, saveSettings } = require('../config');
 const { resolveChatPick, formatGroupsList } = require('../core/pickChat');
 const { cleanTmp } = require('../core/store');
 const { getStats } = require('../core/stats');
+const { isConfigured: ytConfigured } = require('../core/youtube');
 const { printBanner } = require('./banner');
 
 const IS_TERMUX = fs.existsSync('/data/data/com.termux/files/usr') || !!process.env.TERMUX_VERSION;
@@ -262,12 +263,16 @@ async function optionPersonalizar() {
 
 // ── 8 (sub). GRUPOS: puente de reenvío ─────────────────────────────────
 async function showBridgeState() {
-  const b = loadSettings().bridge;
+  const s = loadSettings();
+  const b = s.bridge;
+  const yt = s.youtube || {};
+  const privacidad = { public: 'público', unlisted: 'no listado', private: 'privado' }[yt.privacyStatus] || yt.privacyStatus;
   console.log(chalk.red.bold('\n── 🌉 GRUPOS · PUENTE DE REENVÍO ──────────'));
   console.log(`   Estado   : ${b.enabled ? chalk.green('ACTIVADO') : chalk.gray('desactivado')}`);
   console.log(`   📤 Origen : ${b.sourceName || b.source || chalk.gray('sin configurar')}`);
-  console.log(`   📥 Destino: ${b.destinationName || b.destination || chalk.gray('sin configurar')}`);
-  console.log(`   🎚️ Tipo    : ${b.media}`);
+  console.log(`   💬 WhatsApp: ${b.destinationName || b.destination || chalk.gray('sin configurar')}`);
+  console.log(`   🎚️ Tipo WA : ${b.media}`);
+  console.log(`   📺 YouTube : ${yt.enabled ? chalk.green(`ACTIVADO (${privacidad})`) : chalk.gray('desactivado')}${yt.enabled && !ytConfigured() ? chalk.yellow(' ⚠️ sin vincular (npm run ytauth)') : ''}`);
   console.log(`   👤 Disparo : ${b.ownerOnly ? 'solo yo (dueño)' : 'cualquiera en el origen'}`);
   console.log(`   ✏️ Caption : ${b.caption === 'off' ? 'desactivado' : b.caption}`);
 }
@@ -296,6 +301,7 @@ async function optionGrupos() {
   6) Quién dispara: solo yo / cualquiera
   7) Caption (usa {title} {url} {platform} u "off")
   8) Borrar origen y destino
+  9) 📺 YouTube — subir videos a tu canal
   0) Volver`);
     const ans = (await q(chalk.red('» '))).trim();
 
@@ -316,13 +322,17 @@ async function optionGrupos() {
       if (['video', 'audio', 'documento', 'ambos'].includes(v)) { saveSettings({ bridge: { media: v } }); console.log(chalk.green('✅ Tipo: ' + v)); }
       else console.log(chalk.red('Tipo inválido.'));
     } else if (ans === '5') {
-      const b = loadSettings().bridge;
-      if (!b.enabled && (!b.source || !b.destination)) {
-        console.log(chalk.yellow('⚠️ Primero establece ORIGEN (2) y DESTINO (3).'));
+      const s = loadSettings();
+      const b = s.bridge;
+      const ytEnabled = !!s.youtube?.enabled;
+      if (!b.enabled && (!b.source || (!b.destination && !ytEnabled))) {
+        console.log(chalk.yellow('⚠️ Primero establece ORIGEN (2) y al menos un DESTINO: WhatsApp (3) o YouTube (9).'));
       } else {
         saveSettings({ bridge: { enabled: !b.enabled } });
         console.log(chalk.green(!b.enabled ? '✅ Puente ACTIVADO.' : '⛔ Puente desactivado.'));
       }
+    } else if (ans === '9') {
+      await optionYouTube();
     } else if (ans === '6') {
       const b = loadSettings().bridge;
       saveSettings({ bridge: { ownerOnly: !b.ownerOnly } });
@@ -333,6 +343,87 @@ async function optionGrupos() {
     } else if (ans === '8') {
       saveSettings({ bridge: { enabled: false, source: null, sourceName: '', destination: null, destinationName: '' } });
       console.log(chalk.green('🧹 Origen y destino borrados; puente desactivado.'));
+      await pause();
+    } else {
+      console.log(chalk.yellow('Opción inválida.'));
+    }
+  }
+}
+
+// ── 9 (sub). YouTube: subida automática al canal ───────────────────────
+const YT_STEPS = `
+📋 Cómo vincular tu cuenta de YouTube (una sola vez)
+
+  1. Entra a https://console.cloud.google.com/ y crea un proyecto
+  2. "Biblioteca de APIs" → habilita *YouTube Data API v3*
+  3. "Pantalla de consentimiento OAuth" → External → ponle un nombre
+     y añade TU correo como usuario de prueba
+     (o publica la app a "Producción" → el token no caduca a los 7 días)
+  4. "Credenciales" → "Crear ID de cliente OAuth" → *Aplicación web*
+     → "URI de redireccionamiento autorizado":  http://localhost:8787/callback
+  5. En Termux ejecuta:  npm run ytauth
+  6. Pega el client_id y el client_secret cuando los pida
+  7. Autoriza en el navegador del teléfono y vuelve aquí
+
+Después: opción 1 de este menú para activar la subida.
+`;
+
+const YT_PRIVACY_ES = { public: 'público 🌍', unlisted: 'no listado 🔗', private: 'privado 🔒' };
+
+async function showYouTubeState() {
+  const s = loadSettings();
+  const yt = s.youtube || {};
+  const linked = ytConfigured();
+  console.log(chalk.red.bold('\n── 📺 YOUTUBE · SUBIDA AL CANAL ────────────'));
+  console.log(`   Credenciales : ${linked ? chalk.green('configuradas') : chalk.red('faltan (opción 5)')}`);
+  console.log(`   Subida       : ${yt.enabled ? chalk.green('ACTIVADA') : chalk.gray('desactivada')}`);
+  console.log(`   Privacidad   : ${YT_PRIVACY_ES[yt.privacyStatus] || yt.privacyStatus}`);
+  console.log(`   Título       : ${yt.title || '{title}'}`);
+  console.log(`   Descripción  : ${(yt.description || '').replace(/\n/g, ' | ').slice(0, 100)}`);
+  console.log(chalk.gray('   Cuota: 1600/10000 unidades por video (≈6 videos/día)'));
+}
+
+async function optionYouTube() {
+  while (true) {
+    showYouTubeState();
+    console.log(`
+  1) Activar / desactivar subida
+  2) Privacidad (publico / no listado / privado)
+  3) Título del video (plantilla: {title} {url} {platform})
+  4) Descripción del video (plantilla; "default" = la de fábrica)
+  5) Cómo vincular (instrucciones paso a paso)
+  0) Volver`);
+    const ans = (await q(chalk.red('» '))).trim();
+
+    if (ans === '0') return;
+    else if (ans === '1') {
+      const yt = loadSettings().youtube;
+      if (!yt.enabled && !ytConfigured()) {
+        console.log(chalk.yellow('\n⚠️ Primero vincula tu cuenta (opción 5) y ejecuta npm run ytauth.'));
+        await pause();
+        continue;
+      }
+      saveSettings({ youtube: { enabled: !yt.enabled } });
+      console.log(chalk.green(!yt.enabled ? '✅ Subida a YouTube ACTIVADA.' : '⛔ Subida desactivada.'));
+    } else if (ans === '2') {
+      const v = (await q('Privacidad (publico/no listado/privado): ')).trim().toLowerCase();
+      const map = { publico: 'public', public: 'public', 'no listado': 'unlisted', nolistado: 'unlisted', unlisted: 'unlisted', privado: 'private', private: 'private' };
+      if (map[v]) { saveSettings({ youtube: { privacyStatus: map[v] } }); console.log(chalk.green('✅ Privacidad: ' + map[v])); }
+      else console.log(chalk.red('Valor inválido.'));
+    } else if (ans === '3') {
+      const v = await q('Plantilla de título (o "default" para {title}): ');
+      if (v.trim()) {
+        saveSettings({ youtube: { title: v.trim().toLowerCase() === 'default' ? '{title}' : v.trim().slice(0, 100) } });
+        console.log(chalk.green('✅ Título guardado.'));
+      }
+    } else if (ans === '4') {
+      const v = await q('Descripción del video ("default" = la de fábrica): ');
+      if (v.trim()) {
+        saveSettings({ youtube: { description: v.trim().toLowerCase() === 'default' ? '🎬 {title}\n🔗 {url}' : v.trim().slice(0, 5000) } });
+        console.log(chalk.green('✅ Descripción guardada.'));
+      }
+    } else if (ans === '5') {
+      console.log(YT_STEPS);
       await pause();
     } else {
       console.log(chalk.yellow('Opción inválida.'));
@@ -493,7 +584,7 @@ async function optionEliminar() {
       await pause();
     } else if (ans === '4') {
       if (await confirm('¿Borrar ajustes, advertidos, caché de grupos y stats? (las sesiones se conservan) (si/no): ')) {
-        for (const f of ['settings.json', 'warns.json', 'groups.json', 'stats.json']) {
+        for (const f of ['settings.json', 'warns.json', 'groups.json', 'stats.json', 'youtube-credentials.json', 'youtube-token.json']) {
           try { fs.unlinkSync(path.join(ROOT, 'data', f)); } catch { /* no existe */ }
         }
         console.log(chalk.green('🗑️ Datos borrados. Los ajustes vuelven a sus valores por defecto.'));
@@ -503,7 +594,7 @@ async function optionEliminar() {
       if (await confirm('⚠️ FÁBRICA: se borrará TODO (tmp + datos + ajustes + TODAS las sesiones). ¿Continuar? (si/no): ')) {
         cleanTmp();
         rmDirContents(SESSIONS_DIR);
-        for (const f of ['settings.json', 'warns.json', 'groups.json', 'stats.json']) {
+        for (const f of ['settings.json', 'warns.json', 'groups.json', 'stats.json', 'youtube-credentials.json', 'youtube-token.json']) {
           try { fs.unlinkSync(path.join(ROOT, 'data', f)); } catch { /* no existe */ }
         }
         console.log(chalk.green('🗑️ El bot quedó de fábrica.'));

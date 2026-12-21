@@ -27,6 +27,13 @@ const DEFAULTS = {
     caption: '🎬 *{title}*\nEste video te lo mando desde {platform} - bot\n🔗 {url}',  // 'off' = sin caption
     ownerOnly: true         // true = solo tus mensajes disparan el puente
   },
+  youtube: {
+    enabled: false,         // subir el video descargado a tu canal de YouTube
+    title: '{title}',       // plantilla: {title} {url} {platform} — máx. 100 chars
+    description: '🎬 {title}\n🔗 {url}',   // máx. 5000 chars
+    privacyStatus: 'public',// public | unlisted | private
+    categoryId: '22'        // 22 = People & Blogs
+  },
   groups: {}                // ajustes por grupo: { welcome, antilink, customWelcome }
 };
 

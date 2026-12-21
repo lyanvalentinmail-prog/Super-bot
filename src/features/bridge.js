@@ -6,6 +6,9 @@ const { sendDownloaded } = require('./downloadSend');
 const { extractUrls } = require('../core/util');
 const { detectPlatform } = require('../core/urls');
 const { bump, setError } = require('../core/stats');
+const { buildYouTubeMeta, uploadVideo, isConfigured: isYouTubeConfigured } = require('../core/youtube');
+
+const AUDIO_EXTS = ['mp3', 'm4a', 'ogg', 'opus', 'wav', 'flac', 'aac'];
 
 // De-duplicación en memoria: no reenviar el mismo link dos veces en 2 minutos
 const recent = new Map();
@@ -37,7 +40,11 @@ function renderCaption(template, { title, url, platform }) {
 async function handleBridge(ctx) {
   const { settings, chat, text } = ctx;
   const b = settings.bridge || {};
-  if (!b.enabled || !b.source || !b.destination) return false;
+  const waDest = b.destination || null;              // destino WhatsApp (opcional)
+  const yt = settings.youtube || {};
+  const ytOn = !!yt.enabled;                          // subida a YouTube (opcional)
+  if (!b.enabled || !b.source) return false;
+  if (!waDest && !ytOn) return false;                 // sin ningún destino configurado
   if (chat !== b.source) return false;
   if (b.ownerOnly && !ctx.isOwner) return false;
 
@@ -59,9 +66,12 @@ async function handleBridge(ctx) {
     markSeen(url);
     let res = null;
     try {
-      const media = b.media || 'video';
+      const requestedMedia = b.media || 'video';
+      // Si YouTube está activado necesitamos el archivo de VIDEO sí o sí,
+      // aunque WhatsApp reciba solo audio/documento.
+      const dlMedia = ytOn && requestedMedia === 'audio' ? 'video' : requestedMedia;
       res = await downloadMedia(url, {
-        media: media === 'ambos' ? 'video' : media,
+        media: dlMedia === 'ambos' ? 'video' : dlMedia,
         maxMB: settings.maxDownloadMB,
         logger: ctx.logger
       });
@@ -73,17 +83,16 @@ async function handleBridge(ctx) {
         platform: platform.name
       });
 
-      if (media === 'ambos') {
+      // ── Destino 1: WhatsApp (opcional) ──────────────────────────────
+      const media = requestedMedia;
+      if (waDest) {
         const ext = (res.fileName.split('.').pop() || '').toLowerCase();
-        const isAudioOnly = ['mp3', 'm4a', 'ogg', 'opus', 'wav', 'flac', 'aac'].includes(ext);
-        if (isAudioOnly) {
-          // Link de solo audio: se envía una única vez como audio
-          await sendDownloaded(ctx, { to: b.destination, res, media: 'audio', caption: undefined });
-        } else {
-          await sendDownloaded(ctx, { to: b.destination, res, media: 'video', caption });
+        const isAudioOnly = AUDIO_EXTS.includes(ext);
+        if (media === 'audio' && !isAudioOnly) {
+          // Se descargó video (porque YouTube lo necesita); extraer MP3 para WhatsApp
           try {
             const mp3 = await toMp3File(res.file);
-            await ctx.sock.sendMessage(b.destination, {
+            await ctx.sock.sendMessage(waDest, {
               audio: { url: mp3 },
               mimetype: 'audio/mpeg',
               ptt: false
@@ -92,17 +101,74 @@ async function handleBridge(ctx) {
           } catch (e) {
             ctx.logger(`[bridge] audio no extraído: ${e.message || e}`);
             await ctx.sock.sendMessage(chat, {
-              text: '⚠️ El video se reenvió, pero no pude extraer el audio (¿ffmpeg instalado?).'
+              text: '⚠️ No pude extraer el audio (¿ffmpeg instalado?). El video igual se subió a YouTube si estaba activado.'
+            }, { quoted: ctx.msg }).catch(() => {});
+          }
+        } else if (media === 'ambos') {
+          if (isAudioOnly) {
+            // Link de solo audio: se envía una única vez como audio
+            await sendDownloaded(ctx, { to: waDest, res, media: 'audio', caption: undefined });
+          } else {
+            await sendDownloaded(ctx, { to: waDest, res, media: 'video', caption });
+            try {
+              const mp3 = await toMp3File(res.file);
+              await ctx.sock.sendMessage(waDest, {
+                audio: { url: mp3 },
+                mimetype: 'audio/mpeg',
+                ptt: false
+              });
+              cleanupFile(mp3);
+            } catch (e) {
+              ctx.logger(`[bridge] audio no extraído: ${e.message || e}`);
+              await ctx.sock.sendMessage(chat, {
+                text: '⚠️ El video se reenvió, pero no pude extraer el audio (¿ffmpeg instalado?).'
+              }, { quoted: ctx.msg }).catch(() => {});
+            }
+          }
+        } else {
+          await sendDownloaded(ctx, { to: waDest, res, media, caption });
+        }
+      }
+
+      // ── Destino 2: YouTube (opcional) ───────────────────────────────
+      const extForYt = (res.fileName.split('.').pop() || '').toLowerCase();
+      const isAudioOnly = AUDIO_EXTS.includes(extForYt);
+      if (ytOn) {
+        if (isAudioOnly) {
+          await ctx.sock.sendMessage(chat, {
+            text: '📺 Ese link es de solo audio; YouTube requiere video, así que no se sube.'
+          }, { quoted: ctx.msg }).catch(() => {});
+        } else if (!isYouTubeConfigured()) {
+          await ctx.sock.sendMessage(chat, {
+            text: '📺 YouTube está activado pero no está vinculado. Ejecuta en Termux: *npm run ytauth* y luego *.yt on*'
+          }, { quoted: ctx.msg }).catch(() => {});
+        } else {
+          try {
+            const meta = buildYouTubeMeta(yt, {
+              title: res.title,
+              url,
+              platform: platform.name
+            });
+            ctx.logger(`[bridge] Subiendo a YouTube: "${meta.title}" (${meta.privacyStatus})…`);
+            const up = await uploadVideo(res.file, meta);
+            bump('youtubeUploads');
+            await ctx.sock.sendMessage(chat, {
+              text: `📺 ¡Subido a YouTube! ${up.link}`
+            }, { quoted: ctx.msg }).catch(() => {});
+            ctx.logger(`[bridge] YouTube: ${up.link}`);
+          } catch (e) {
+            setError(e.userMessage || e.message);
+            ctx.logger(`[bridge] YouTube falló: ${e.message}`);
+            await ctx.sock.sendMessage(chat, {
+              text: `⚠️ La subida a YouTube falló (el reenvío por WhatsApp no se ve afectado):\n${e.userMessage || e.message}`
             }, { quoted: ctx.msg }).catch(() => {});
           }
         }
-      } else {
-        await sendDownloaded(ctx, { to: b.destination, res, media, caption });
       }
 
       bump('forwarded');
       await ctx.react('✅');
-      ctx.logger(`[bridge] Reenviado a ${b.destination}: ${url}`);
+      ctx.logger(`[bridge] Listo (${waDest ? `WA:${waDest}` : ''}${waDest && ytOn ? ' + ' : ''}${ytOn ? 'YouTube' : ''}): ${url}`);
     } catch (err) {
       setError(err.userMessage || err.message);
       ctx.logger(`[bridge] Error con ${url}: ${err.message}`);

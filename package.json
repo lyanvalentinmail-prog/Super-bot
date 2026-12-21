@@ -8,6 +8,7 @@
     "bot": "node src/bot.js",
     "qr": "node src/bot.js --method qr",
     "code": "node src/bot.js --method code",
+    "ytauth": "node src/scripts/yt-auth.js",
     "reset": "node src/scripts/reset.js"
   },
   "keywords": [

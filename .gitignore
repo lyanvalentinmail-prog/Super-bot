@@ -12,6 +12,9 @@ tmp/
 # Datos y ajustes locales
 data/*.json
 !data/.gitkeep
+# Credenciales de YouTube (NUNCA subir)
+data/youtube-credentials.json
+data/youtube-token.json
 
 # Logs y SO
 *.log

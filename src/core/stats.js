@@ -7,7 +7,7 @@ let cache = null;
 
 function load() {
   if (!cache) {
-    cache = readJson(FILE, { startedAt: Date.now(), messages: 0, commands: 0, forwarded: 0, lastError: null });
+    cache = readJson(FILE, { startedAt: Date.now(), messages: 0, commands: 0, forwarded: 0, youtubeUploads: 0, lastError: null });
   }
   return cache;
 }
@@ -27,12 +27,12 @@ function setError(msg) {
 
 function resetStats(keepStart = true) {
   const startedAt = keepStart ? load().startedAt : Date.now();
-  cache = { startedAt, messages: 0, commands: 0, forwarded: 0, lastError: null };
+  cache = { startedAt, messages: 0, commands: 0, forwarded: 0, youtubeUploads: 0, lastError: null };
   writeJson(FILE, cache);
 }
 
 function markStarted() {
-  cache = { startedAt: Date.now(), messages: 0, commands: 0, forwarded: 0, lastError: null };
+  cache = { startedAt: Date.now(), messages: 0, commands: 0, forwarded: 0, youtubeUploads: 0, lastError: null };
   writeJson(FILE, cache);
   return cache;
 }

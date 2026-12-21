@@ -7,6 +7,7 @@ const groups = [
   require('./downloads'),
   require('./stickers'),
   require('./bridge'),
+  require('./youtube'),
   require('./groups'),
   require('./utils'),
   require('./owner')

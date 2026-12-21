@@ -14,6 +14,7 @@ Tú (origen) ──► "mirá esto https://tiktok.com/@user/video/..." ──►
 ## ✨ Funciones
 
 - **🌉 Puente de reenvío** — Detecta links en tu grupo origen y reenvía el video sin marca de agua al destino (o solo el audio, o como documento). Caption personalizable (`{title}`, `{url}`, `{platform}`).
+- **📺 Subida a YouTube** — Además del reenvío por WhatsApp (o en su lugar), sube los videos descargados a **tu canal de YouTube** como videos públicos vía YouTube Data API v3. Se activa con `.yt on` o desde el panel (Personalizar → GRUPOS → 📺 YouTube).
 - **⬇️ Descargas** — YouTube (video/audio MP3), TikTok sin marca de agua, Instagram (reels/posts), Pinterest, Facebook, Twitter/X, SoundCloud, Spotify (vía YouTube).
 - **🎭 Stickers** — Imagen/video → sticker, sticker → imagen, video → MP3.
 - **👥 Grupos** — `.tagall`, `.hidetag`, `.admins`, `.kick`, `.promote`, `.demote`, `.link`, `.encuesta`, `.warn` (3 = kick), `.antilink`, `.welcome` con mensajes personalizados, `.del`.
@@ -90,6 +91,58 @@ Una vez vinculado, el bot se reconecta solo.
 
 ---
 
+## 📺 Subir a YouTube (opcional)
+
+El puente puede subir cada video descargado a **tu canal de YouTube**, además de reenviarlo por WhatsApp (o en su lugar, si no configuras destino WhatsApp). Se hace con la **YouTube Data API v3** oficial y OAuth2 de tu cuenta — el bot nunca ve tu contraseña.
+
+### Paso 1 — Google Cloud (una sola vez, gratis)
+
+1. Entra a [console.cloud.google.com](https://console.cloud.google.com/) y crea un proyecto.
+2. **Biblioteca de APIs** → busca y habilita **YouTube Data API v3**.
+3. **Pantalla de consentimiento OAuth** → *External* → nombre de la app y **añade tu correo como usuario de prueba**.
+   > ⚠️ En modo "prueba" el refresh token caduca a los **7 días**. Para evitarlo, publica la app en **Producción** (no requiere verificación para el alcance `youtube.upload`; solo verás el aviso de app no verificada al vincular).
+4. **Credenciales** → **Crear ID de cliente OAuth** → tipo **Aplicación web** → en *URI de redireccionamiento autorizado* añade exactamente:
+   ```
+   http://localhost:8787/callback
+   ```
+5. Copia el `client_id` y el `client_secret`.
+
+### Paso 2 — Vincular en Termux
+
+```bash
+npm run ytauth
+```
+Sigue los pasos: pega el `client_id` y `client_secret`, abre el enlace en el navegador del teléfono y autoriza. El refresh token se guarda en `data/youtube-token.json` (privado, ya está en `.gitignore`).
+
+### Paso 3 — Activar y configurar
+
+Desde WhatsApp:
+
+```
+.yt              → ver estado (credenciales, vinculación, privacidad, título…)
+.yt on           → activar la subida
+.yt off          → desactivar
+.yt privacy publico|no listado|privado
+.yt title <texto|default>   → plantilla del título (default: {title})
+.yt desc <texto|default>    → plantilla de la descripción
+.yt auth         → instrucciones de vinculación
+```
+
+O desde el panel: **3) Personalizar → 8) GRUPOS → 9) 📺 YouTube** (activar, privacidad, título, descripción, instrucciones).
+
+### Cómo se ve en la práctica
+
+1. Puente activado con WhatsApp **y** YouTube activados, origen = *Mis Linkazos 🔥*, destino = tu privado.
+2. Envías `https://www.tiktok.com/@canal/video/…`
+3. El bot: descarga el video → te lo manda al privado → **lo sube a tu canal público** → te responde `📺 ¡Subido a YouTube! https://youtu.be/…` → reacciona ✅.
+
+- Título por defecto: el del video original (máx. 100 caracteres). Descripción: `🎬 {title}` + link. Placeholders `{title} {url} {platform}` en ambos.
+- **Cuota**: subir un video cuesta **1600 de 10000 unidades/día** → ~**6 videos/día** con la cuota por defecto (se puede pedir aumento a Google).
+- Solo videos: los links de solo audio (p. ej. SoundCloud) no se suben.
+- El contenido resubido puede ser marcado por YouTube (contenido reutilizado/derechos de autor) — úsalo con contenido propio o con permiso.
+
+---
+
 ## 📋 Menú de comandos
 
 Prefijo por defecto: `.` · Cambia con `.setprefix` o desde el panel.
@@ -119,7 +172,9 @@ Prefijo por defecto: `.` · Cambia con `.setprefix` o desde el panel.
 `.sticker` (responde a imagen/video) · `.toimg` (sticker → PNG) · `.toaudio` (video → MP3)
 
 ### 🌉 Puente
-`.grupos` · `.setfuente` · `.setdestino` · `.puente` · `.borrarpuente` *(detalle arriba)*
+`.grupos` · `.setfuente` · `.setdestino` · `.puente` · `.borrarpuente` · `.yt` *(detalle arriba)*
+
+Comandos `.yt`: `.yt on|off` · `.yt privacy` · `.yt title` · `.yt desc` · `.yt auth`
 
 ### 👥 Grupos
 `.admins` · `.tagall` · `.hidetag` · `.link` · `.kick` · `.promote` · `.demote` · `.del` · `.encuesta pregunta|op1|op2` · `.warn` (a la 3ª expulsa) · `.warns` · `.resetwarn` · `.antilink on|off` · `.welcome on|off` · `.setwelcome <texto con {user} {group}>`
@@ -138,7 +193,7 @@ Prefijo por defecto: `.` · Cambia con `.setprefix` o desde el panel.
 | :-: | --- |
 | `1` | **Start** — inicia el bot (QR o código de 8 dígitos) |
 | `2` | **Consola** — logs en vivo (`r` reinicia · `x` detiene · `d` dashboard · `q` vuelve) |
-| `3` | **Personalizar** — nombre, prefijo, dueño, modo (público/privado), tema del menú, límite MB… y **GRUPOS** (el puente) |
+| `3` | **Personalizar** — nombre, prefijo, dueño, modo, tema del menú, límite MB… y **GRUPOS** (el puente) con subopción **9) 📺 YouTube** |
 | `4` | **Sesiones** — ver, cambiar, crear y eliminar sesiones en `sessions/` |
 | `5` | **Actualizar** — `git pull` + `npm install` |
 | `6` | **Dependencias** — instala ffmpeg, yt-dlp, Node… (Termux) |
@@ -146,7 +201,7 @@ Prefijo por defecto: `.` · Cambia con `.setprefix` o desde el panel.
 | `8` | **Detener** — detiene el bot |
 | `0` | **Salir** — cierra el panel |
 
-Otras formas de arrancar: `npm run bot` (sin panel) · `npm run qr` · `npm run code` · `npm run reset` (borrado de fábrica con confirmación).
+Otras formas de arrancar: `npm run bot` (sin panel) · `npm run qr` · `npm run code` · `npm run ytauth` (vincular YouTube) · `npm run reset` (borrado de fábrica con confirmación).
 
 ---
 
@@ -154,10 +209,12 @@ Otras formas de arrancar: `npm run bot` (sin panel) · `npm run qr` · `npm run 
 
 | Archivo | Contenido |
 | --- | --- |
-| `data/settings.json` | Ajustes: nombre, prefijo, dueño, modo, tema, límite MB y el **puente** (`bridge.*`) |
+| `data/settings.json` | Ajustes: nombre, prefijo, dueño, modo, tema, límite MB, el **puente** (`bridge.*`) y **YouTube** (`youtube.*`) |
 | `data/groups.json` | Caché de grupos + ajustes por grupo (`welcome`, `antilink`, `customWelcome`) |
 | `data/warns.json` | Advertencias por grupo/usuario |
 | `data/stats.json` | Contadores para el dashboard del panel |
+| `data/youtube-credentials.json` | `client_id` / `client_secret` de Google Cloud (⚠️ privado, en `.gitignore`; se crea con `npm run ytauth`) |
+| `data/youtube-token.json` | Refresh token de tu cuenta (⚠️ privado, en `.gitignore`) |
 | `sessions/<nombre>/` | Sesión de WhatsApp (⚠️ **nunca** subas esto a GitHub; ya está en `.gitignore`) |
 | `tmp/` | Descargas temporales (se limpian al iniciar y tras cada envío) |
 
@@ -174,6 +231,10 @@ Otras formas de arrancar: `npm run bot` (sin panel) · `npm run qr` · `npm run 
 - **Archivos muy grandes** → súbele el límite: `.maxmb 100` (tope 200 MB) o desde el panel (opción 3 → 6).
 - **"ffmpeg no está instalado"** (stickers/ambos) → `pkg install ffmpeg`.
 - **Código 408 / no conecta** → en Termux suele ser falta de red o fecha incorrecta; reinicia con `.restart` o revisa `npm start` → 2 (consola).
+- **YouTube: `quotaExceeded`** → cuota diaria agotada (≈6 videos/día). Se renueva cada 24 h o pide aumento de cuota a Google.
+- **YouTube: `accessNotConfigured`** → habilita **YouTube Data API v3** en tu proyecto de Google Cloud.
+- **YouTube: `invalid_grant` / token caducado** → la app está en modo "prueba" (el token vence a los 7 días). Ejecuta de nuevo `npm run ytauth` o publica la app en Producción.
+- **YouTube no sube pero WhatsApp sí** → ejecuta `.yt` y revisa *Credenciales* y *Vinculación*; si falta algo, `npm run ytauth`.
 
 ---
 
@@ -195,8 +256,8 @@ Super-bot/
 │   ├── core/           → util, yt-dlp, ffmpeg, grupos, stats, pickers
 │   ├── features/       → puente (bridge) y envío de descargas
 │   ├── commands/       → main, downloads, stickers, puente, grupos, utils, owner
-│   ├── panel/          → panel interactivo de la terminal
-│   └── scripts/reset.js
+│   ├── scripts/        → reset.js y yt-auth.js (vinculación con YouTube)
+│   └── panel/          → panel interactivo de la terminal
 ├── data/ · sessions/ · tmp/
 ```
 

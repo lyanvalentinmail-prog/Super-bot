@@ -5,6 +5,7 @@ const { resolveChatPick, formatGroupsList } = require('../core/pickChat');
 
 function bridgeStatus(ctx) {
   const b = ctx.settings.bridge || {};
+  const yt = ctx.settings.youtube || {};
   const srcName = b.sourceName || b.source;
   const dstName = b.destinationName || b.destination;
   const lines = [
@@ -12,18 +13,20 @@ function bridgeStatus(ctx) {
     '',
     `Estado   : ${b.enabled ? '✅ ACTIVADO' : '⛔ desactivado'}`,
     `📤 Origen: ${srcName || '_sin configurar_'}`,
-    `📥 Destino: ${dstName || '_sin configurar_'}`,
-    `🎚️ Tipo   : ${b.media || 'video'} (video | audio | documento | ambos)`,
+    `💬 WhatsApp: ${dstName || '_sin configurar_'}`,
+    `🎚️ Tipo WA : ${b.media || 'video'} (video | audio | documento | ambos)`,
+    `📺 YouTube : ${yt.enabled ? `✅ ACTIVADO (${yt.privacyStatus || 'public'})` : '⛔ desactivado'}`,
     `👤 Solo dueño: ${b.ownerOnly ? 'sí' : 'no (cualquiera en el origen)'}`,
     `✏️ Caption: ${b.caption === 'off' || !b.caption ? 'desactivado' : `\n${b.caption}`}`,
     '',
     '*Comandos:*',
     `${ctx.settings.prefix}puente on|off — activar/desactivar`,
     `${ctx.settings.prefix}setfuente <n|número> — grupo origen`,
-    `${ctx.settings.prefix}setdestino <n|número> — chat destino`,
-    `${ctx.settings.prefix}puente video|audio|documento|ambos — tipo`,
+    `${ctx.settings.prefix}setdestino <n|número> — chat destino (o deja vacío si solo usas YouTube)`,
+    `${ctx.settings.prefix}puente video|audio|documento|ambos — tipo (WhatsApp)`,
     `${ctx.settings.prefix}puente caption <texto|off> — caption`,
     `${ctx.settings.prefix}puente soloyo|todos — quién dispara`,
+    `${ctx.settings.prefix}yt on|off — subir además a YouTube`,
     'Los {title} {url} {platform} del caption se reemplazan solos.'
   ];
   return lines.join('\n');
@@ -85,11 +88,15 @@ const bridge = [
           return ctx.reply(bridgeStatus(ctx));
         case 'on': {
           const b = ctx.settings.bridge || {};
-          if (!b.source || !b.destination) {
-            return ctx.reply('⚠️ Configura primero *origen* y *destino* (.setfuente / .setdestino).');
+          const ytEnabled = !!ctx.settings.youtube?.enabled;
+          if (!b.source) {
+            return ctx.reply('⚠️ Configura primero el *origen* (.setfuente).');
+          }
+          if (!b.destination && !ytEnabled) {
+            return ctx.reply('⚠️ Configura al menos un destino: *.setdestino* (WhatsApp) o activa YouTube con *.yt on*.');
           }
           saveSettings({ bridge: { enabled: true } });
-          return ctx.reply('✅ Puente *ACTIVADO*. Los links que envíes en el origen se descargarán (sin marca de agua) y se reenviarán al destino.');
+          return ctx.reply(`✅ Puente *ACTIVADO*.${b.destination ? ' WhatsApp: reenvío configurado.' : ''}${ytEnabled ? ' YouTube: la subida está activada.' : ''}`);
         }
         case 'off':
           saveSettings({ bridge: { enabled: false } });
