@@ -1,0 +1,19 @@
+# Dependencias
+node_modules/
+
+# Sesiones de WhatsApp (¡NO subir a GitHub!)
+sessions/
+!sessions/.gitkeep
+
+# Archivos temporales de descarga
+tmp/
+!tmp/.gitkeep
+
+# Datos y ajustes locales
+data/*.json
+!data/.gitkeep
+
+# Logs y SO
+*.log
+.DS_Store
+Thumbs.db
